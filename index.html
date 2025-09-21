@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wheel of Life Exercise</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc; /* slate-50 */
+        }
+        input[type=number]::-webkit-inner-spin-button,
+        input[type=number]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type=number] {
+          -moz-appearance: textfield;
+        }
+        .vertical-slider {
+            -webkit-appearance: slider-vertical;
+            writing-mode: bt-lr;
+            width: 8px;
+            height: 125px;
+        }
+        /* Styles for the modal */
+        .modal {
+            display: none; /* Hidden by default */
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: rgba(0,0,0,0.6);
+            align-items: center;
+            justify-content: center;
+        }
+        .modal-content {
+            background-color: #fff;
+            padding: 20px;
+            border-radius: 12px;
+            text-align: center;
+            max-width: 90%;
+            max-height: 90%;
+        }
+        .modal-content img {
+            max-width: 100%;
+            max-height: 70vh;
+            margin-bottom: 15px;
+        }
+    </style>
+</head>
+<body class="text-slate-800 flex flex-col items-center justify-center min-h-screen p-4 sm:p-6 md:p-8">
+
+    <div class="w-full max-w-7xl mx-auto bg-white rounded-2xl shadow-lg p-6 md:p-8">
+        <div class="text-center mb-8">
+            <h1 class="text-3xl sm:text-4xl font-bold text-slate-800">Wheel of Life</h1>
+            <p class="text-slate-500 mt-2">A self-assessment tool to visualize your life balance.</p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12">
+            <!-- Left Column: Scores and Descriptions -->
+            <div>
+                <h2 class="text-2xl font-semibold mb-4 text-slate-700">Your Ratings</h2>
+                <div id="sheet-container" class="border border-slate-200 rounded-lg overflow-hidden">
+                    <div class="grid grid-cols-3 bg-slate-50 font-semibold text-slate-600">
+                        <div class="p-3 border-b border-r border-slate-200 col-span-2">Area of Life</div>
+                        <div class="p-3 border-b border-slate-200 text-center">Score (1-10)</div>
+                    </div>
+                    <div id="sheet-body">
+                        <!-- Rows will be dynamically inserted here -->
+                    </div>
+                     <div class="grid grid-cols-3 bg-slate-50 font-bold text-slate-800">
+                        <div class="p-3 border-r border-slate-200 col-span-2 text-right">Average Score</div>
+                        <div id="average-score" class="p-3 text-center">N/A</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Chart -->
+            <div class="flex flex-col items-center">
+                 <div id="chart-container" class="w-full max-w-lg relative mt-6 lg:mt-0">
+                    <h2 class="text-2xl font-semibold mb-2 pt-8 text-center text-slate-700">Your Wheel Visualization</h2>
+                    <canvas id="wheelOfLifeChart"></canvas>
+                </div>
+                <button id="savePngBtn" class="mt-6 bg-indigo-600 text-white font-semibold py-2 px-6 rounded-lg hover:bg-indigo-700 transition-colors shadow focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
+                    Save Chart as PNG
+                </button>
+            </div>
+        </div>
+        <div class="text-center mt-12 text-sm text-slate-400">
+            © 2012 CMI – used with permission by FOCOS
+        </div>
+    </div>
+
+    <!-- The Modal -->
+    <div id="image-modal" class="modal">
+        <div class="modal-content">
+            <p class="font-semibold text-slate-700 mb-2">Tap and hold the image to save</p>
+            <img id="modal-image" src="" alt="Wheel of Life Chart">
+            <button id="close-modal-btn" class="bg-slate-200 text-slate-800 font-semibold py-2 px-5 rounded-lg hover:bg-slate-300 transition-colors">Close</button>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const lifeAreas = [
+                { name: 'Spiritual Well-being', description: 'Your relationship with God, including spiritual disciplines, fruit of the Spirit, etc.' },
+                { name: 'Physical Well-being', description: 'Stewardship of your physical body including exercise, diet, sleep, and proper care.' },
+                { name: 'Living Environment', description: 'Your home, workplace, and geographical area.' },
+                { name: 'Cultural Adaptation', description: 'You feel at home and a part of the culture in which you are living and working.' },
+                { name: 'Finances', description: 'Financial stewardship; your long-term and short-term financial picture.' },
+                { name: 'Work/Ministry', description: 'The work God has called you to.' },
+                { name: 'Pace of Life', description: 'The tempo or speed of your daily life, ministry and activities.' },
+                { name: 'Personal Development', description: 'Your growth as a person and a leader.' },
+                { name: 'Play and Recreation', description: 'Taking time to relax play, develop hobbies, be creative, rest.' },
+                { name: 'Friendships', description: 'Your social life and close relationships.' },
+                { name: 'Family and Children', description: 'Your relationships with children and extended family.' },
+                { name: 'Marriage/Singleness', description: 'Health of your relationship with your spouse or contentment in embracing single life.' }
+            ];
+
+            const initialScores = Array(lifeAreas.length).fill(1);
+            const sheetBody = document.getElementById('sheet-body');
+            const averageScoreEl = document.getElementById('average-score');
+            const savePngBtn = document.getElementById('savePngBtn');
+            const isMobile = window.innerWidth < 768;
+            const modal = document.getElementById('image-modal');
+            const modalImage = document.getElementById('modal-image');
+            const closeModalBtn = document.getElementById('close-modal-btn');
+            
+            let wheelOfLifeChart;
+
+            const updateData = () => {
+                const newScores = [];
+                document.querySelectorAll('.score-input').forEach(input => {
+                    newScores.push(parseInt(input.value, 10));
+                });
+
+                if (wheelOfLifeChart) {
+                    wheelOfLifeChart.data.datasets[0].data = newScores;
+                    wheelOfLifeChart.update();
+                }
+
+                const validScores = newScores.filter(score => !isNaN(score));
+                if (validScores.length > 0) {
+                    const average = (validScores.reduce((a, b) => a + b, 0) / validScores.length).toFixed(1);
+                    averageScoreEl.textContent = average;
+                } else {
+                    averageScoreEl.textContent = 'N/A';
+                }
+            };
+
+            const populateSheet = () => {
+                sheetBody.innerHTML = '';
+                lifeAreas.forEach((area, index) => {
+                    const row = document.createElement('div');
+                    row.className = 'grid grid-cols-3 items-center';
+                    
+                    const scoreContainerClasses = isMobile 
+                        ? 'border-b border-slate-200 flex flex-col items-center justify-center gap-2 p-3 h-full' 
+                        : 'border-b border-slate-200 flex items-center gap-3 p-3 h-full';
+                    
+                    const sliderClasses = isMobile 
+                        ? 'score-input vertical-slider accent-indigo-600' 
+                        : 'score-input w-full accent-indigo-600';
+
+                    const scoreValueSpan = `<span class="font-semibold h-6 w-8 text-center text-slate-700 score-value">${initialScores[index]}</span>`;
+                    const sliderInput = `<input type="range" min="1" max="10" value="${initialScores[index]}" data-index="${index}" class="${sliderClasses}">`;
+
+                    row.innerHTML = `
+                        <div class="p-3 border-b border-r border-slate-200 col-span-2 h-full">
+                            <div class="font-medium text-slate-800">${area.name}</div>
+                            <p class="text-sm text-slate-500 mt-1 pr-2">${area.description}</p>
+                        </div>
+                        <div class="${scoreContainerClasses}">
+                            ${isMobile ? scoreValueSpan + sliderInput : sliderInput + scoreValueSpan}
+                        </div>
+                    `;
+                    sheetBody.appendChild(row);
+                });
+                
+                document.querySelectorAll('.score-input').forEach(slider => {
+                    slider.addEventListener('input', (e) => {
+                        const currentSlider = e.target;
+                        const valueSpan = currentSlider.parentElement.querySelector('.score-value');
+                        if (valueSpan) {
+                            valueSpan.textContent = currentSlider.value;
+                        }
+                        updateData();
+                    });
+                });
+            };
+            
+            const formatChartLabels = (labels) => {
+                return labels.map(label => {
+                    if (!isMobile) {
+                        return label.name.replace(/ /g, '\n');
+                    }
+                    // Specific fine-tuning for mobile labels
+                    switch (label.name) {
+                        case 'Marriage/Singleness': return ['Marriage/', 'Singleness'];
+                        case 'Family and Children': return [' ', 'Family', ' and Children']; // Adds space above to "lower" it
+                        case 'Play and Recreation': return ['Play and', 'Recreation', ' ']; // Adds space below to "raise" it
+                        case 'Personal Development': return ['Personal', 'Development'];
+                        default: return label.name.split(/[\s/]+/);
+                    }
+                });
+            };
+            
+            const createChart = () => {
+                const ctx = document.getElementById('wheelOfLifeChart').getContext('2d');
+
+                const customCanvasBackgroundColor = {
+                    id: 'customCanvasBackgroundColor',
+                    beforeDraw: (chart) => {
+                        const {ctx} = chart;
+                        ctx.save();
+                        ctx.globalCompositeOperation = 'destination-over';
+                        ctx.fillStyle = '#ffffff';
+                        ctx.fillRect(0, 0, chart.width, chart.height);
+                        ctx.restore();
+                    }
+                };
+
+                wheelOfLifeChart = new Chart(ctx, {
+                    type: 'radar',
+                    data: {
+                        labels: formatChartLabels(lifeAreas),
+                        datasets: [{
+                            label: 'Your Score',
+                            data: initialScores,
+                            backgroundColor: 'rgba(99, 102, 241, 0.2)',
+                            borderColor: 'rgba(99, 102, 241, 1)',
+                            borderWidth: 2,
+                            pointBackgroundColor: 'rgba(99, 102, 241, 1)',
+                            pointBorderColor: '#fff',
+                            pointHoverBackgroundColor: '#fff',
+                            pointHoverBorderColor: 'rgba(99, 102, 241, 1)'
+                        }]
+                    },
+                    options: {
+                        animation: { duration: 0 }, 
+                        responsive: true,
+                        maintainAspectRatio: true,
+                        scales: {
+                            r: {
+                                beginAtZero: true,
+                                max: 10,
+                                min: 0,
+                                stepSize: 2,
+                                pointLabels: { font: { size: isMobile ? 10 : 12 } },
+                                grid: { color: 'rgba(203, 213, 225, 0.5)' },
+                                angleLines: { color: 'rgba(203, 213, 225, 0.5)' },
+                                ticks: {
+                                    backdropColor: 'rgba(255, 255, 255, 0.75)',
+                                    color: 'rgba(100, 116, 139, 0.8)'
+                                }
+                            }
+                        },
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: { enabled: true }
+                        },
+                        layout: {
+                            padding: isMobile ? 20 : 10
+                        }
+                    },
+                    plugins: [customCanvasBackgroundColor]
+                });
+            };
+            
+            // **IPHONE-FRIENDLY HIGH-RESOLUTION PNG SAVE FIX**
+            savePngBtn.addEventListener('click', () => {
+                const originalCanvas = wheelOfLifeChart.canvas;
+                const scale = 3; // Render at 3x resolution for crisp text
+
+                const tempCanvas = document.createElement('canvas');
+                tempCanvas.width = originalCanvas.width * scale;
+                tempCanvas.height = originalCanvas.height * scale;
+                const tempCtx = tempCanvas.getContext('2d');
+                
+                tempCtx.scale(scale, scale);
+                tempCtx.drawImage(originalCanvas, 0, 0);
+
+                // Show the modal with the high-resolution image
+                modalImage.src = tempCanvas.toDataURL('image/png');
+                modal.style.display = 'flex';
+            });
+
+            closeModalBtn.addEventListener('click', () => {
+                modal.style.display = 'none';
+            });
+
+            window.addEventListener('click', (event) => {
+                if (event.target == modal) {
+                    modal.style.display = 'none';
+                }
+            });
+
+            populateSheet();
+            createChart();
+            updateData();
+        });
+    </script>
+</body>
+</html>
